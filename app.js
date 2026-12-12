@@ -20,28 +20,108 @@ const DEFAULT_REPORTS = [
   { id:'r2', title:'حصر عارضين البازار', person:'كريم', status:'جاهز', date:'2026-12-05', body:'تم تأكيد ١٨ عارض من أصل ٢٤ مقعد. باقي ٣ أيام لتأكيد آخر ٦، والخريطة النهائية تتبعت للتصميم.' },
   { id:'r3', title:'تقرير أداء الصفحة', person:'ياسر', status:'مسودة', date:'2026-12-10', body:'الوصول الأسبوعي زاد ١٢٪، والتفاعل على فيديوهات العروض أعلى من الصور ٣ أضعاف. التوصية: تركيز على الريلز.' },
 ];
-function load(){
+function defaultState(){
+  return {
+    officeName: DEFAULT_OFFICE,
+    officeNameSet: false,
+    people: DEFAULT_PEOPLE.map(p=>({...p, materials:[], chat:[]})),
+    reports: DEFAULT_REPORTS.slice(),
+    key:'',
+    filter:'الكل',
+    active:'p1',
+    showBadge:true,
+  };
+}
+
+/* أي حاجة محفوظة بتغلب الديفولت. الديفولت بيملا الناقص بس،
+   عشان أي حفظ ناقص أو قديم ميرجعش الأسماء التجريبية تاني. */
+function mergeState(saved){
+  const out = defaultState();
+  if(!saved || typeof saved !== 'object') return out;
+  const savedPeople = Array.isArray(saved.people) ? saved.people.filter(p=>p && p.id) : [];
+  const byId = new Map(savedPeople.map(p=>[p.id, p]));
+  out.people = out.people.map(def=>{
+    const s = byId.get(def.id);
+    if(!s) return def;
+    return Object.assign({}, def, s, {
+      name: typeof s.name === 'string' ? s.name : def.name,
+      role: typeof s.role === 'string' ? s.role : def.role,
+      materials: Array.isArray(s.materials) ? s.materials : [],
+      chat: Array.isArray(s.chat) ? s.chat : [],
+    });
+  });
+  savedPeople.forEach(s=>{ if(!out.people.some(p=>p.id===s.id)) out.people.push(Object.assign({}, s)); });
+  if(Array.isArray(saved.reports)) out.reports = saved.reports;
+  ['officeName','key','filter','active'].forEach(k=>{ if(typeof saved[k] === 'string') out[k] = saved[k]; });
+  if(typeof saved.showBadge === 'boolean') out.showBadge = saved.showBadge;
+  if(typeof saved.officeNameSet === 'boolean') out.officeNameSet = saved.officeNameSet;
+  if(!String(out.officeName || '').trim()) out.officeName = DEFAULT_OFFICE;
+  if(out.officeName !== DEFAULT_OFFICE) out.officeNameSet = true;
+  return out;
+}
+
+function readStored(){
   try{
     const raw = localStorage.getItem(KEY);
     if(!raw) return null;
     const d = JSON.parse(raw);
-    return d && d.people ? d : null;
+    return (d && typeof d === 'object') ? d : null;
   }catch(e){ return null; }
 }
-const state = load() || {
-  officeName: DEFAULT_OFFICE,
-  officeNameSet: false,
-  people: DEFAULT_PEOPLE.map(p=>({...p, materials:[], chat:[]})),
-  reports: DEFAULT_REPORTS.slice(),
-  key:'',
-  filter:'الكل',
-  active:'p1',
-  showBadge:true,
-};
-if(!state.officeNameSet || !state.officeName) state.officeName = DEFAULT_OFFICE;
-if(state.showBadge === undefined) state.showBadge = true;
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ console.warn('storage full', e); } }
+
+const state = mergeState(readStored());
 const person = id => state.people.find(p=>p.id===id) || state.people[0];
+
+/* ---------------- save ---------------- */
+let storageOk = true;
+function setStorageWarning(msg){
+  const n = document.getElementById('storageWarn');
+  if(!n) return;
+  if(msg){ n.textContent = msg; n.classList.remove('hidden'); }
+  else { n.textContent = ''; n.classList.add('hidden'); }
+}
+/* بيرجع true بس لو الكتابة اتأكدت بالقراءة. لو المتصفح رافض التخزين
+   أو المساحة امتلت، بنقول للمستخدم على طول بدل ما نقول «اتحفظ» وهو مش متحفظ. */
+function save(){
+  const payload = JSON.stringify(state);
+  try{
+    localStorage.setItem(KEY, payload);
+    if(localStorage.getItem(KEY) !== payload) throw new Error('verify-failed');
+    storageOk = true; setStorageWarning('');
+    return true;
+  }catch(e){
+    try{
+      const slim = JSON.parse(payload);
+      slim.people = slim.people.map(p=>Object.assign({}, p, { chat: [] }));
+      const p2 = JSON.stringify(slim);
+      localStorage.setItem(KEY, p2);
+      if(localStorage.getItem(KEY) === p2){
+        storageOk = true;
+        setStorageWarning('المساحة على المتصفح امتلت، فاتحفظت الأسماء والأدوار والمواد من غير سجل المحادثات. امسح مواد أو محادثات قديمة لو عايز المساحة ترجع.');
+        return true;
+      }
+    }catch(e2){}
+    storageOk = false;
+    setStorageWarning('مش قادر أحفظ على المتصفح ده، فأي تغيير هيرجع زي ما كان بعد الـRefresh. لو فاتح الموقع من وضع التصفح الخاص (Private) أو الكوكيز مقفولة، افتحه في نافذة عادية واسمح بالكوكيز.');
+    return false;
+  }
+}
+/* لو فيه تاب تاني فاتح نفس الموقع وعدّل حاجة، ناخد أحدث نسخة بدل ما نكتب فوقها بنسخة قديمة */
+window.addEventListener('storage', e=>{
+  if(e.key && e.key !== KEY) return;
+  const incoming = readStored();
+  if(!incoming) return;
+  const merged = mergeState(incoming);
+  Object.assign(state, merged);
+  applyHeader(); renderOfficeList(); refreshDeskLabels();
+  if(!$('#view-setup').classList.contains('hidden') && !isEditingSetup()) renderSetup();
+  if(!$('#view-chat').classList.contains('hidden')) renderChat();
+  if(!$('#view-reports').classList.contains('hidden')) renderReports();
+});
+function isEditingSetup(){
+  const a = document.activeElement;
+  return !!(a && a.closest && a.closest('#view-setup') && /^(INPUT|TEXTAREA)$/.test(a.tagName));
+}
 
 /* ---------------- helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -379,9 +459,11 @@ function renderOfficeBox(){
   const sv = el('button','primary','حفظ الاسم');
   sv.onclick = ()=>{
     const v = inp.value.trim() || DEFAULT_OFFICE;
-    state.officeName = v; state.officeNameSet = true; save(); applyHeader();
-    sv.textContent = 'اتحفظ ✓';
-    setTimeout(()=>{ sv.textContent = 'حفظ الاسم'; }, 1500);
+    state.officeName = v; state.officeNameSet = true;
+    const ok = save();
+    applyHeader();
+    sv.textContent = ok ? 'اتحفظ ✓' : 'مش اتحفظ ✕';
+    setTimeout(()=>{ sv.textContent = 'حفظ الاسم'; }, 1600);
   };
   row.append(sv, inp);
 
@@ -391,7 +473,7 @@ function renderOfficeBox(){
   cb.type = 'checkbox';
   cb.id = 'badgeToggle';
   cb.checked = state.showBadge !== false;
-  cb.onchange = ()=>{ state.showBadge = cb.checked; save(); applyHeader(); };
+  cb.onchange = ()=>{ state.showBadge = cb.checked; if(!save()) cb.checked = state.showBadge !== false; applyHeader(); };
   const lbl = el('label','muted','إظهار بادج «نسخة تجريبية» في الهيدر');
   lbl.htmlFor = 'badgeToggle';
   row2.append(cb, lbl);
@@ -410,7 +492,14 @@ function renderSetup(){
     const nameIn = el('input'); nameIn.value = p.name||''; nameIn.placeholder='الاسم';
     const roleIn = el('input'); roleIn.value = p.role||''; roleIn.placeholder='الدور';
     const saveBtn = el('button','primary','حفظ');
-    saveBtn.onclick = ()=>{ p.name = nameIn.value.trim(); p.role = roleIn.value.trim(); save(); renderSetup(); renderOfficeList(); renderChat(); };
+    saveBtn.onclick = ()=>{
+      p.name = nameIn.value.trim();
+      p.role = roleIn.value.trim();
+      const ok = save();
+      renderOfficeList(); renderChat(); refreshDeskLabels();
+      saveBtn.textContent = ok ? 'اتحفظ ✓' : 'مش اتحفظ ✕';
+      setTimeout(()=>{ saveBtn.textContent = 'حفظ'; }, 1600);
+    };
     const row = el('div','row'); row.append(nameIn, roleIn, saveBtn);
     const mats = el('div','chips');
     (p.materials||[]).forEach((m,i)=>{
@@ -420,7 +509,7 @@ function renderSetup(){
     });
     const ta = el('textarea'); ta.placeholder='الصق نص أو تعليمات'; ta.style.cssText='width:100%;min-height:60px;margin-top:6px;border:1px solid #e5e7eb;border-radius:10px;padding:8px;font-family:inherit';
     const addTxt = el('button','ghost','إضافة نص');
-    addTxt.onclick = ()=>{ const v=ta.value.trim(); if(!v) return; p.materials=p.materials||[]; p.materials.push({name:'نص '+(p.materials.length+1), text:v}); save(); renderSetup(); };
+    addTxt.onclick = ()=>{ const v=ta.value.trim(); if(!v) return; p.materials=p.materials||[]; p.materials.push({name:'نص '+(p.materials.length+1), text:v}); if(save()) renderSetup(); };
     const fileIn = el('input'); fileIn.type='file'; fileIn.accept='.pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.log'; fileIn.hidden = true;
     const pick = el('button','ghost','اختار ملف');
     pick.onclick = ()=>fileIn.click();
@@ -430,7 +519,7 @@ function renderSetup(){
       pick.textContent = '⏳ بيقرا الملف…'; pick.disabled = true;
       try{
         const txt = await readAnyFile(f);
-        p.materials=p.materials||[]; p.materials.push({name:f.name, text:txt}); save(); renderSetup();
+        p.materials=p.materials||[]; p.materials.push({name:f.name, text:txt}); if(save()) renderSetup();
       }catch(err){
         alert(err.message);
       }finally{
@@ -502,7 +591,7 @@ function initScene(){
     const plate = makeLabel(p.name || 'من غير اسم');
     plate.position.set(0, 1.95, .55); g.add(plate);
 
-    g.userData = { id:p.id, baseY: 0, phase: Math.random()*Math.PI*2 };
+    g.userData = { id:p.id, baseY: 0, phase: Math.random()*Math.PI*2, label: plate, head };
     scene.add(g);
     desks.push(g);
   });
@@ -527,6 +616,24 @@ function initScene(){
   pointer = new THREE.Vector2();
   canvas.addEventListener('pointerdown', onPick);
   resizeScene();
+}
+
+/* اسم الشخص على المكتب بيتغير بعد الحفظ من غير ما نعمل Refresh */
+function refreshDeskLabels(){
+  if(!desks || !desks.length) return;
+  desks.forEach(g=>{
+    const old = g.userData && g.userData.label;
+    if(!old) return;
+    const p = state.people.find(x=>x.id===g.userData.id);
+    if(!p) return;
+    const next = makeLabel(p.name || 'من غير اسم');
+    next.position.copy(old.position);
+    g.remove(old);
+    if(old.material){ if(old.material.map) old.material.map.dispose(); old.material.dispose(); }
+    g.add(next);
+    g.userData.label = next;
+  });
+  if(renderer && scene && camera) renderer.render(scene, camera);
 }
 
 function makeLabel(text){
@@ -615,7 +722,7 @@ function animate(){
     const s = Math.sin(t*1.4 + g.userData.phase) * 0.035;
     g.children.forEach(ch=>{ if(ch.type==='Sprite') return; });
     g.position.y = Math.max(0, s*0.5);
-    const head = g.children[3];
+    const head = g.userData.head;
     if(head) head.position.y = 1.08 + s*0.25;
   });
   renderer.render(scene, camera);
@@ -634,5 +741,7 @@ function boot(){
     $('#officeList').classList.remove('hidden');
   }
   $('#listToggle').onclick = ()=> $('#officeList').classList.toggle('hidden');
+  // لما خط Cairo يخلص تحميل، نعيد رسم أسماء المكاتب عشان متطلعش مقصوصة
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>refreshDeskLabels()).catch(()=>{});
 }
 boot();
