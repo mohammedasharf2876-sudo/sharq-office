@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 /* ---------------- storage ---------------- */
 const KEY = 'sharq-office-v1';
+const DEFAULT_OFFICE = 'إدارة الـFM';
 const DEFAULT_PEOPLE = [
   { id:'p1', name:'نور',   role:'مسؤولة السوشيال ميديا', desc:'بوستات وأفكار محتوى للمول.', color:'#0f766e' },
   { id:'p2', name:'كريم',  role:'مسؤول البازارات والفعاليات', desc:'تنظيم وتنسيق مع العارضين.', color:'#b45309' },
@@ -28,13 +29,17 @@ function load(){
   }catch(e){ return null; }
 }
 const state = load() || {
-  officeName:'مكتب الشرق',
+  officeName: DEFAULT_OFFICE,
+  officeNameSet: false,
   people: DEFAULT_PEOPLE.map(p=>({...p, materials:[], chat:[]})),
   reports: DEFAULT_REPORTS.slice(),
   key:'',
   filter:'الكل',
   active:'p1',
+  showBadge:true,
 };
+if(!state.officeNameSet || !state.officeName) state.officeName = DEFAULT_OFFICE;
+if(state.showBadge === undefined) state.showBadge = true;
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ console.warn('storage full', e); } }
 const person = id => state.people.find(p=>p.id===id) || state.people[0];
 
@@ -53,7 +58,14 @@ function show(view){
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{ show(b.dataset.view); if(b.dataset.view==='chat') renderChat(); if(b.dataset.view==='reports') renderReports(); if(b.dataset.view==='setup') renderSetup(); });
 
 /* ---------------- header ---------------- */
-$('#officeName').textContent = state.officeName;
+function applyHeader(){
+  const n = state.officeName || DEFAULT_OFFICE;
+  $('#officeName').textContent = n;
+  document.title = n;
+  const b = $('#demoBadge');
+  if(b) b.classList.toggle('hidden', state.showBadge === false);
+}
+applyHeader();
 $('#logo').onerror = () => { const s=el('div','avatar','ش'); s.style.cssText='width:40px;height:40px;background:#0f766e;border-radius:8px;font-size:18px'; $('#logo').replaceWith(s); };
 
 $('#helpBtn').onclick = () => openModal(`
@@ -352,7 +364,44 @@ $('#newReportBtn').onclick = ()=>{
 };
 
 /* ---------------- setup ---------------- */
+function renderOfficeBox(){
+  const box = $('#officeBox'); if(!box) return;
+  box.innerHTML = '';
+  const c = el('div','keybox');
+  c.append(el('h3', null, 'اسم المكتب'));
+
+  const row = el('div','row');
+  const inp = el('input');
+  inp.value = state.officeName || DEFAULT_OFFICE;
+  inp.maxLength = 40;
+  inp.placeholder = 'اسم المكتب';
+  inp.style.cssText = 'flex:1;border:1px solid #e5e7eb;border-radius:10px;padding:8px;font-family:inherit';
+  const sv = el('button','primary','حفظ الاسم');
+  sv.onclick = ()=>{
+    const v = inp.value.trim() || DEFAULT_OFFICE;
+    state.officeName = v; state.officeNameSet = true; save(); applyHeader();
+    sv.textContent = 'اتحفظ ✓';
+    setTimeout(()=>{ sv.textContent = 'حفظ الاسم'; }, 1500);
+  };
+  row.append(sv, inp);
+
+  const row2 = el('div','row');
+  row2.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:10px';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.id = 'badgeToggle';
+  cb.checked = state.showBadge !== false;
+  cb.onchange = ()=>{ state.showBadge = cb.checked; save(); applyHeader(); };
+  const lbl = el('label','muted','إظهار بادج «نسخة تجريبية» في الهيدر');
+  lbl.htmlFor = 'badgeToggle';
+  row2.append(cb, lbl);
+
+  c.append(row, row2, el('p','muted','الاسم ده هو اللي بيظهر في الهيدر فوق وفي عنوان الصفحة.'));
+  box.append(c);
+}
+
 function renderSetup(){
+  renderOfficeBox();
   $('#keyInput').value = state.key ? '••••••••••••' : '';
   $('#keyStatus').textContent = state.key ? 'مفتاح محفوظ على الجهاز' : 'مفيش مفتاح لسه';
   const box = $('#setupList'); box.innerHTML='';
@@ -574,7 +623,7 @@ function animate(){
 
 /* ---------------- boot ---------------- */
 function boot(){
-  $('#officeName').textContent = state.officeName;
+  applyHeader();
   renderOfficeList();
   try{
     initScene();
