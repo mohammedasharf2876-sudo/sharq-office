@@ -182,7 +182,7 @@ function systemFor(p){
 ${mats || 'لا يوجد مواد مرفقة بعد.'}`;
 }
 
-const MODELS = ['gemini-2.5-flash','gemini-2.0-flash'];
+const MODELS = ['gemini-3.5-flash-lite','gemini-3.6-flash'];
 async function askModel(p, userText){
   if(!state.key) throw new Error('مفيش مفتاح محفوظ. روح «الإعداد» وحط مفتاح Gemini المجاني.');
   let firstErr = null;
