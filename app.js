@@ -422,21 +422,33 @@ function resizeScene(){
   renderer.setSize(w, h, false);
   const aspect = w / h;
   const portrait = aspect < 0.95;
-  // orthographic half-height in world units, tuned so the room fills the frame
-  const R = portrait ? 11.8 : 7.0;
-  let viewH = 2 * R;
-  const needW = portrait ? 13 : 20;
-  if (viewH * aspect < needW) viewH = needW / aspect;
-  if(!camera){
-    camera = new THREE.OrthographicCamera(-viewH*aspect/2, viewH*aspect/2, viewH/2, -viewH/2, 0.1, 300);
-  } else {
-    camera.left = -viewH*aspect/2; camera.right = viewH*aspect/2;
-    camera.top = viewH/2; camera.bottom = -viewH/2;
-  }
-  // rotate the room 90 degrees on portrait screens so its long side runs vertically
-  if (portrait) camera.position.set(16, 19, -16);
-  else camera.position.set(18, 20, 18);
+
+  if(!camera) camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+  camera.up.set(0, 1, 0);
+  const dir = portrait ? new THREE.Vector3(0.6, 0.74, -0.6) : new THREE.Vector3(0.6, 0.74, 0.6);
+  dir.normalize();
+  camera.position.copy(dir.multiplyScalar(70));
   camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+
+  // fit the whole scene into the frame, filling ~90% of the smaller dimension
+  const box = new THREE.Box3().setFromObject(scene);
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < 8; i++) {
+    p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+    const u = p.dot(right), v = p.dot(up);
+    if (u < minU) minU = u; if (u > maxU) maxU = u;
+    if (v < minV) minV = v; if (v > maxV) maxV = v;
+  }
+  const cU = (minU + maxU) / 2, cV = (minV + maxV) / 2;
+  let viewW = (maxU - minU) * 1.06, viewH = (maxV - minV) * 1.06;
+  if (viewW / aspect > viewH) viewH = viewW / aspect; else viewW = viewH * aspect;
+  viewW /= 0.9; viewH /= 0.9;
+  camera.left = cU - viewW / 2; camera.right = cU + viewW / 2;
+  camera.bottom = cV - viewH / 2; camera.top = cV + viewH / 2;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
 }
