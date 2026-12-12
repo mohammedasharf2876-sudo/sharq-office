@@ -37,14 +37,17 @@
     <div class="chatbox">
       <div class="chathead"><strong id="chatName">—</strong><span id="chatRole" class="muted"></span><span id="chatMaterials" class="chip hidden"></span></div>
       <div id="messages" class="messages"></div>
+      <div id="attached" class="attached hidden"></div>
+      <div id="dataNote" class="datanote">
+        <strong>تحذير البيانات:</strong> نص أي ملف بترفعه بيتقرا على جهازك، وبعد كده <b>النص المستخرج بيتبعت لمزود الموديل (Google)</b> مع رسالتك عشان يرد.
+        ممنوع ترفع ملفات الشركة أو الموظفين أو العملاء أو أي بيانات شخصية أو سرية.
+      </div>
       <div class="composer">
         <button id="attachBtn" class="icon" aria-label="إرفاق ملف">📎</button>
         <input id="fileInput" type="file" accept=".pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.log" hidden />
         <input id="chatInput" type="text" placeholder="اكتب طلبك…" />
         <button id="sendBtn" class="primary">إرسال</button>
       </div>
-      <div id="attached" class="attached hidden"></div>
-      <p class="note">أي حاجة بتكتبها أو بترفعها هنا بتتبعت لمزود الموديل (Google) عشان يرد. متحطش ملفات سرية أو بيانات عملاء.</p>
     </div>
   </section>
 
@@ -75,6 +78,6 @@
 </nav>
 
 <div id="modal" class="modal hidden"><div class="modalbody" id="modalBody"></div></div>
-<script type="module" src="./app.js?v=6"></script>
+<script type="module" src="./app.js?v=7"></script>
 </body>
 </html>
