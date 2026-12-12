@@ -182,13 +182,14 @@ function systemFor(p){
 ${mats || 'لا يوجد مواد مرفقة بعد.'}`;
 }
 
-const MODELS = ['gemini-2.5-flash','gemini-2.0-flash','gemini-1.5-flash'];
+const MODELS = ['gemini-2.5-flash','gemini-2.0-flash'];
 async function askModel(p, userText){
   if(!state.key) throw new Error('مفيش مفتاح محفوظ. روح «الإعداد» وحط مفتاح Gemini المجاني.');
-  let lastErr = null;
+  let firstErr = null;
   for(const model of MODELS){
+    let res;
     try{
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(state.key)}`,{
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(state.key)}`,{
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
           systemInstruction:{ parts:[{ text: systemFor(p) }] },
@@ -196,24 +197,28 @@ async function askModel(p, userText){
           generationConfig:{ temperature:0.6, maxOutputTokens:900 }
         })
       });
-      const data = await res.json().catch(()=>null);
-      if(!res.ok){
-        const msg = data?.error?.message || ('HTTP '+res.status);
-        if(res.status===404){ lastErr = new Error(msg); continue; }
-        if(res.status===429) throw new Error('وصلت لحد الاستخدام المجاني دلوقتي. استنى دقيقة وجرب تاني.');
-        if(res.status===400 && /API key/i.test(msg)) throw new Error('المفتاح مش مقبول. راجع المفتاح في «الإعداد».');
-        throw new Error(msg);
-      }
-      const out = data?.candidates?.[0]?.content?.parts?.map(x=>x.text).filter(Boolean).join('\n');
-      if(!out) throw new Error('الموديل رجع رد فاضي. جرب تاني.');
-      return out;
-    }catch(e){
-      if(e.message && /fetch|network|Failed/i.test(e.message)) throw new Error('مش قادر أوصل لمزود الموديل. اتأكد من النت.');
-      lastErr = e;
-      if(!/HTTP 404|not found/i.test(e.message||'')) throw e;
+    }catch(netErr){
+      const ne = new Error(model + ': مش قادر أوصل لمزود الموديل (شبكة). اتأكد من النت وجرب تاني.');
+      if(!firstErr) firstErr = ne;
+      throw ne;
     }
+    const data = await res.json().catch(()=>null);
+    if(!res.ok){
+      const msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+      const line = model + ' → ' + msg;
+      if(!firstErr) firstErr = new Error(line);
+      if(res.status === 404) continue;                       // الموديل ده مش موجود: جرب اللي بعده
+      if(res.status === 429) throw new Error(line + ' — خلصت حصة الاستخدام المجاني دلوقتي، استنى دقيقة وجرب تاني.');
+      if(res.status === 401 || (res.status === 400 && /API key/i.test(msg)))
+        throw new Error(line + ' — المفتاح مش مقبول، راجع المفتاح في «الإعداد».');
+      throw new Error(line);
+    }
+    const out = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+      ? data.candidates[0].content.parts.map(x=>x.text).filter(Boolean).join('\n') : '';
+    if(!out) throw new Error(model + ': الموديل رجع رد فاضي. جرب تاني.');
+    return out;
   }
-  throw lastErr || new Error('الموديل مش متاح دلوقتي.');
+  throw firstErr || new Error('مفيش موديل متاح دلوقتي.');
 }
 
 /* ---------------- reports ---------------- */
