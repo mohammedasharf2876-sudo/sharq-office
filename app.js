@@ -131,17 +131,108 @@ function renderMessages(){
   box.scrollTop = box.scrollHeight;
 }
 
+const MAX_BYTES = 5*1024*1024;
+
+function loadScript(src){
+  return new Promise((res,rej)=>{
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = ()=>res(true);
+    s.onerror = ()=>rej(new Error('مش قادر أحمّل أداة قراءة الملفات من الإنترنت. اتأكد من النت وجرب تاني.'));
+    document.head.append(s);
+  });
+}
+let _pdfjs = null;
+async function loadPdfJs(){
+  if(_pdfjs) return _pdfjs;
+  const lib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs';
+  _pdfjs = lib; return lib;
+}
+async function loadMammoth(){
+  if(window.mammoth) return window.mammoth;
+  await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
+  return window.mammoth;
+}
+async function loadXLSX(){
+  if(window.XLSX) return window.XLSX;
+  await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  return window.XLSX;
+}
+
+async function pdfToText(file){
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const parts = [];
+  const pages = Math.min(doc.numPages, 40);
+  for(let i=1; i<=pages; i++){
+    const page = await doc.getPage(i);
+    const tc = await page.getTextContent();
+    const t = (tc.items || []).map(x=>x.str || '').join(' ').replace(/\s+/g,' ').trim();
+    if(t) parts.push('[صفحة '+i+'] '+t);
+  }
+  const out = parts.join('\n').trim();
+  if(out.replace(/\[صفحة \d+\]/g,'').trim().length < 30){
+    throw new Error('الـPDF ده مفيهوش نص مقروء — غالبًا صورة ممسوحة (سكانر). ارفع نسخة فيها نص، أو انسخ النص والصقه في المحادثة.');
+  }
+  return out;
+}
+
+async function docxToText(file){
+  const mammoth = await loadMammoth();
+  const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+  const out = (r && r.value || '').trim();
+  if(out.length < 5) throw new Error('ملف الـWord مفيهوش نص مقروء (يمكن يكون صور بس).');
+  return out;
+}
+
+async function xlsxToText(file){
+  const X = await loadXLSX();
+  const wb = X.read(await file.arrayBuffer(), { type:'array' });
+  const parts = [];
+  (wb.SheetNames || []).slice(0,5).forEach(name=>{
+    const csv = X.utils.sheet_to_csv(wb.Sheets[name], { blankrows:false }).trim();
+    if(csv) parts.push('[ورقة: '+name+']\n'+csv);
+  });
+  if(!parts.length) throw new Error('ملف الإكسل مفيهوش بيانات في الخلايا.');
+  return parts.join('\n\n');
+}
+
+async function readAnyFile(file){
+  const mb = Math.round(file.size/1024/1024*10)/10;
+  if(file.size > MAX_BYTES) throw new Error('الملف أكبر من ٥ ميجا ('+mb+' م.ب). صغّره أو ارفع الجزء اللي محتاجه بس.');
+  const n = (file.name || '').toLowerCase();
+  if(/\.(txt|md|csv|json|log)$/.test(n)) return await file.text();
+  if(/\.pdf$/.test(n)) return await pdfToText(file);
+  if(/\.docx$/.test(n)) return await docxToText(file);
+  if(/\.doc$/.test(n)) throw new Error('ملفات Word القديمة (.doc) مش بتتقري هنا. احفظها .docx من Word أو انسخ النص.');
+  if(/\.(xlsx|xls)$/.test(n)) return await xlsxToText(file);
+  throw new Error('النوع ده مش مدعوم. المدعوم: PDF، Word (.docx)، Excel (.xlsx/.xls)، أو ملف نصي (txt/md/csv/json).');
+}
+
 let pendingFile = null;
 $('#attachBtn').onclick = ()=> $('#fileInput').click();
 $('#fileInput').onchange = async e => {
   const f = e.target.files[0]; if(!f) return;
-  const ok = /\.(txt|md|csv|json|log)$/i.test(f.name);
-  if(!ok){ alert('الملفات النصية بس (txt / md / csv / json).'); e.target.value=''; return; }
-  if(f.size > 300*1024){ alert('الملف كبير — الحد ٣٠٠ كيلوبايت.'); e.target.value=''; return; }
-  const text = await f.text();
-  pendingFile = { name:f.name, size:f.size, text };
-  const a = $('#attached'); a.classList.remove('hidden'); a.textContent = '📎 '+f.name+' ('+Math.round(f.size/1024)+' ك.ب)';
+  const a = $('#attached');
+  a.classList.remove('hidden'); a.textContent = '⏳ بيقرا الملف…';
+  $('#attachBtn').disabled = true;
+  try{
+    const text = await readAnyFile(f);
+    pendingFile = { name:f.name, size:f.size, text };
+    a.textContent = '📎 '+f.name+' ('+mbLabel(f.size)+' — '+text.length.toLocaleString('en')+' حرف مقروء)';
+  }catch(err){
+    pendingFile = null;
+    a.classList.add('hidden');
+    alert(err.message);
+  }finally{
+    $('#attachBtn').disabled = false;
+    e.target.value = '';
+  }
 };
+function mbLabel(bytes){
+  return bytes >= 1024*1024 ? (Math.round(bytes/1024/1024*10)/10)+' م.ب' : Math.round(bytes/1024)+' ك.ب';
+}
 
 $('#sendBtn').onclick = send;
 $('#chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); send(); } });
@@ -151,7 +242,7 @@ async function send(){
   const text = input.value.trim();
   const p = person(state.active);
   if(!text && !pendingFile) return;
-  const userText = text + (pendingFile ? `\n\n[ملف مرفق: ${pendingFile.name}]\n${pendingFile.text.slice(0,12000)}` : '');
+  const userText = text + (pendingFile ? `\n\n[ملف مرفق: ${pendingFile.name}]\n${pendingFile.text.slice(0,40000)}` : '');
   p.chat = p.chat || [];
   p.chat.push({ role:'me', text: text || ('📎 '+pendingFile.name), t:Date.now() });
   input.value=''; save(); renderMessages();
@@ -281,18 +372,25 @@ function renderSetup(){
     const ta = el('textarea'); ta.placeholder='الصق نص أو تعليمات'; ta.style.cssText='width:100%;min-height:60px;margin-top:6px;border:1px solid #e5e7eb;border-radius:10px;padding:8px;font-family:inherit';
     const addTxt = el('button','ghost','إضافة نص');
     addTxt.onclick = ()=>{ const v=ta.value.trim(); if(!v) return; p.materials=p.materials||[]; p.materials.push({name:'نص '+(p.materials.length+1), text:v}); save(); renderSetup(); };
-    const fileIn = el('input'); fileIn.type='file'; fileIn.accept='.txt,.md,.csv,.json'; fileIn.hidden = true;
+    const fileIn = el('input'); fileIn.type='file'; fileIn.accept='.pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.log'; fileIn.hidden = true;
     const pick = el('button','ghost','اختار ملف');
     pick.onclick = ()=>fileIn.click();
     fileIn.onchange = async ()=>{
       const f = fileIn.files[0]; if(!f) return;
-      if(f.size > 300*1024){ alert('الحد ٣٠٠ كيلوبايت.'); return; }
-      const txt = await f.text();
-      p.materials=p.materials||[]; p.materials.push({name:f.name, text:txt}); save(); renderSetup();
+      const old = pick.textContent;
+      pick.textContent = '⏳ بيقرا الملف…'; pick.disabled = true;
+      try{
+        const txt = await readAnyFile(f);
+        p.materials=p.materials||[]; p.materials.push({name:f.name, text:txt}); save(); renderSetup();
+      }catch(err){
+        alert(err.message);
+      }finally{
+        pick.textContent = old; pick.disabled = false; fileIn.value='';
+      }
     };
     const row2 = el('div','row'); row2.append(ta);
     const row3 = el('div','row'); row3.append(addTxt, pick, fileIn, el('span','muted',`عدد المواد: ${(p.materials||[]).length}`));
-    c.append(row, mats, row2, row3, el('p','muted','الملفات النصية بس اللي بتتقري. الصور والـPDF انسخ منهم النص والزقه فوق.'));
+    c.append(row, mats, row2, row3, el('p','muted','بيقرا PDF وWord (docx) وExcel (xlsx/xls) والملفات النصية — لحد ٥ ميجا. الـPDF الممسوح (صور) مش بيتقري.'));
     box.append(c);
   });
 }
