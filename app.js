@@ -227,12 +227,12 @@ $('#attachBtn').onclick = ()=> $('#fileInput').click();
 $('#fileInput').onchange = async e => {
   const f = e.target.files[0]; if(!f) return;
   const a = $('#attached');
-  a.classList.remove('hidden'); a.textContent = '⏳ بيقرا الملف…';
+  a.classList.remove('hidden'); a.textContent = '⏳ بيقرا الملف… (النص المستخرج هيتبعت لمزود الموديل مع رسالتك)';
   $('#attachBtn').disabled = true;
   try{
     const text = await readAnyFile(f);
     pendingFile = { name:f.name, size:f.size, text };
-    a.textContent = '📎 '+f.name+' ('+mbLabel(f.size)+' — '+text.length.toLocaleString('en')+' حرف مقروء)';
+    a.textContent = '📎 '+f.name+' ('+mbLabel(f.size)+' — '+text.length.toLocaleString('en')+' حرف مقروء) — النص ده هيتبعت لمزود الموديل مع رسالتك';
   }catch(err){
     pendingFile = null;
     a.classList.add('hidden');
@@ -439,7 +439,7 @@ function renderSetup(){
     };
     const row2 = el('div','row'); row2.append(ta);
     const row3 = el('div','row'); row3.append(addTxt, pick, fileIn, el('span','muted',`عدد المواد: ${(p.materials||[]).length}`));
-    c.append(row, mats, row2, row3, el('p','muted','بيقرا PDF وWord (docx) وExcel (xlsx/xls) والملفات النصية — لحد ٥ ميجا. الـPDF الممسوح (صور) مش بيتقري.'));
+    c.append(row, mats, row2, row3, el('p','muted','بيقرا PDF وWord (docx) وExcel (xlsx/xls) والملفات النصية — لحد ٥ ميجا. الـPDF الممسوح (صور) مش بيتقري. ⚠️ نص الملف المستخرج بيتبعت لمزود الموديل (Google) — متحطش ملفات شركة أو موظفين أو عملاء أو بيانات شخصية.'));
     box.append(c);
   });
 }
