@@ -421,19 +421,23 @@ function resizeScene(){
   const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight);
   renderer.setSize(w, h, false);
   const aspect = w / h;
-  // orthographic fit: make sure the content sphere fits with margin at any aspect
-  const R = contentRadius * 1.18;
+  const portrait = aspect < 0.95;
+  // orthographic half-height in world units, tuned so the room fills the frame
+  const R = portrait ? 11.8 : 7.0;
   let viewH = 2 * R;
-  if (viewH * aspect < 2 * R) viewH = (2 * R) / aspect;
+  const needW = portrait ? 13 : 20;
+  if (viewH * aspect < needW) viewH = needW / aspect;
   if(!camera){
-    camera = new THREE.OrthographicCamera(-viewH*aspect/2, viewH*aspect/2, viewH/2, -viewH/2, 0.1, 200);
-    camera.position.set(18, 20, 18);
-    camera.lookAt(0, 0, 0);
+    camera = new THREE.OrthographicCamera(-viewH*aspect/2, viewH*aspect/2, viewH/2, -viewH/2, 0.1, 300);
   } else {
     camera.left = -viewH*aspect/2; camera.right = viewH*aspect/2;
     camera.top = viewH/2; camera.bottom = -viewH/2;
-    camera.updateProjectionMatrix();
   }
+  // rotate the room 90 degrees on portrait screens so its long side runs vertically
+  if (portrait) camera.position.set(16, 19, -16);
+  else camera.position.set(18, 20, 18);
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
   renderer.render(scene, camera);
 }
 window.addEventListener('resize', ()=>resizeScene());
