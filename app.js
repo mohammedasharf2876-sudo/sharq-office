@@ -9,6 +9,10 @@ const ROSTER = [
   { id:'hazem',          name:'حازم',       role:'أمن وسلامة',             color:'#7c3aed' },
   { id:'walid',          name:'وليد',       role:'مشتريات ومخازن',         color:'#059669' },
   { id:'mohamed-ammar',  name:'محمد عمار',  role:'علاقات السكان وخدمة العملاء', color:'#dc2626' },
+  { id:'person-8',       name:'عضو ٨',      role:'عضو فريق الشرق',          color:'#0891b2' },
+  { id:'person-9',       name:'عضو ٩',      role:'عضو فريق الشرق',          color:'#c2410c' },
+  { id:'person-10',      name:'عضو ١٠',     role:'عضو فريق الشرق',          color:'#4d7c0f' },
+  { id:'person-11',      name:'عضو ١١',     role:'عضو فريق الشرق',          color:'#9333ea' },
 ];
 const ADMIN_ID = 'mohamed-ashraf';
 const DEFAULT_OFFICE = 'شركة الشرق';
@@ -782,7 +786,7 @@ $('#settingsBtn').onclick = ()=> show('setup');
 
 /* ================= 3D office ================= */
 let renderer, scene, camera, raycaster, pointer, desks=[], room=null;
-const ROOM_W = 19, ROOM_D = 13.5;
+const ROOM_W = 19, ROOM_D = 15.5;
 
 function initScene(){
   const canvas = $('#scene');
@@ -815,12 +819,14 @@ function initScene(){
   scene.add(new THREE.AmbientLight(0xffffff, .28));
 
   desks = [];
-  const cols = 4, gapX = 4.1, gapZ = 4.5;
+  const cols = 4, gapX = 4.1, gapZ = 3.5;
+  const rows = Math.ceil(state.people.length / cols);
   state.people.forEach((p, i)=>{
     const cx = i % cols, rz = Math.floor(i / cols);
-    const startX = -((cols-1)*gapX)/2 + (rz===1 ? gapX/2 : 0);
+    const inRow = Math.min(cols, state.people.length - rz*cols);
+    const rowW = (inRow-1)*gapX;
     const g = new THREE.Group();
-    g.position.set(startX + cx*gapX, 0, -1.2 + rz*gapZ);
+    g.position.set(-rowW/2 + cx*gapX, 0, -((rows-1)*gapZ)/2 + rz*gapZ);
 
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(.95, 24), new THREE.MeshBasicMaterial({ color:0x0f172a, transparent:true, opacity:.07 }));
     shadow.rotation.x = -Math.PI/2; shadow.position.y = .03; g.add(shadow);
@@ -859,16 +865,7 @@ function initScene(){
     desks.push(g);
   });
 
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(1.55,1.55,.12,28), new THREE.MeshLambertMaterial({ color:'#c98f5a' }));
-  table.position.set(6.4,.78,-4.2); room.add(table);
-  const tleg = new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.78,12), new THREE.MeshLambertMaterial({ color:'#9c6b3d' }));
-  tleg.position.set(6.4,.39,-4.2); room.add(tleg);
-  [[-1.1,0],[1.1,0],[0,1.1],[0,-1.1]].forEach(([dx,dz])=>{
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.1,16), new THREE.MeshLambertMaterial({ color:'#8fa3b8' }));
-    s.position.set(6.4+dx,.45,-4.2+dz); room.add(s);
-  });
-
-  [[-8.4,4.6],[-8.4,-4.8],[8.6,3.6]].forEach(([x,z])=>{
+  [[-8.6,6.4],[8.6,-6.2],[-8.6,-6.4],[8.6,6.2]].forEach(([x,z])=>{
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(.34,.26,.5,14), new THREE.MeshLambertMaterial({ color:'#b07d5f' }));
     pot.position.set(x,.25,z); room.add(pot);
     const leaves = new THREE.Mesh(new THREE.SphereGeometry(.62,14,14), new THREE.MeshLambertMaterial({ color:'#3f9d6b' }));
