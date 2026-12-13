@@ -38,25 +38,15 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
 .view{position:absolute;inset:0;overflow:auto;padding:10px 12px 14px}
 
 /* ---------- office ---------- */
-#view-office{padding:0;display:flex;flex-direction:column;background:#eef4fb}
-.statsbar{
-  flex:0 0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
-  padding:10px 12px 4px;background:linear-gradient(180deg,#ffffff,#f4f8fd);
-}
+#view-office{padding:0;display:flex;flex-direction:column}
+.statsbar{display:none}
 .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:7px 8px;text-align:center;box-shadow:var(--shadow)}
 .stat strong{display:block;font-size:16px;line-height:1.2}
 .stat span{font-size:10px;color:var(--muted)}
-#sceneWrap{
-  flex:1 1 auto;min-height:0;position:relative;
-  background:radial-gradient(120% 90% at 50% 10%, #ffffff 0%, #eaf2fb 45%, #dfeaf7 100%);
-  border-radius:22px 22px 0 0;margin:6px 8px 0;overflow:hidden;
-}
+#sceneWrap{flex:1 1 auto;min-height:0;position:relative;background:linear-gradient(180deg,#eef6ff,#f8fafc)}
 #scene{width:100%;height:100%;display:block}
-.pillbtn{position:absolute;top:10px;inset-inline-start:10px;z-index:3;background:rgba(255,255,255,.92);font-size:12px;padding:6px 11px;border-radius:999px;box-shadow:var(--shadow)}
-.hint{
-  position:absolute;bottom:10px;inset-inline:0;text-align:center;font-size:11px;color:#475569;
-  background:rgba(255,255,255,.85);margin:0 auto;width:fit-content;padding:4px 12px;border-radius:999px;
-}
+.pillbtn{position:absolute;top:10px;inset-inline-start:10px;z-index:3;background:#fff;font-size:12px;padding:6px 10px;border-radius:10px}
+.hint{display:none}
 .cards{display:grid;gap:10px;grid-template-columns:1fr;padding:10px 12px 4px}
 @media(min-width:760px){.cards{grid-template-columns:1fr 1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
@@ -146,3 +136,8 @@ textarea.docedit{width:100%;min-height:220px;border:1px solid var(--line);border
   text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
 @media(max-width:520px){.storagewarn{margin:6px 6px 0;font-size:11.5px;padding:8px 10px}}
+
+/* ---------- login ---------- */
+select.grow{flex:1 1 auto;min-width:0;padding:11px}
+.lgErr{color:#b91c1c;font-size:12px;min-height:16px;margin-top:6px}
+.lgNote{margin:12px 0 0;font-size:11px;line-height:1.9;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 10px}
