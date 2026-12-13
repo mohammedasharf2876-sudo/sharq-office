@@ -141,7 +141,11 @@ function isEditingSetup(){
 /* ================= helpers ================= */
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const n=document.createElement(tag); if(cls) n.className=cls; if(txt!=null) n.textContent=txt; return n; };
-const monthKey = (d=new Date()) => d.toISOString().slice(0,7);
+const localDateStr = (d=new Date()) => {
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+  return y + '-' + m + '-' + day;
+};
+const monthKey = (d=new Date()) => localDateStr(d).slice(0,7);
 const monthLabel = k => {
   const [y,m] = k.split('-');
   const names = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -167,6 +171,7 @@ function downloadText(filename, text){
 const views = ['office','chat','reports','admin','setup'];
 function show(view){
   if(view==='admin' && !isAdmin()) view = 'office';
+  currentView = view;
   views.forEach(v=>$('#view-'+v).classList.toggle('hidden', v!==view));
   document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('active', b.dataset.view===view));
   if(view==='office'){ requestAnimationFrame(()=>resizeScene()); }
@@ -174,6 +179,7 @@ function show(view){
   if(view==='reports') renderReports();
   if(view==='admin') renderAdmin();
   if(view==='setup') renderSetup();
+  try{ updateGuideButton(); }catch(e){}
 }
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>show(b.dataset.view));
 
@@ -473,7 +479,7 @@ function saveReportFrom(p, text){
   state.reports.unshift({
     id:'r'+Date.now(), title:(text.split('\n')[0]||'تقرير').slice(0,48),
     person:p.name||'—', personId:p.id, status:'مسودة',
-    date:new Date().toISOString().slice(0,10), body:text
+    date:localDateStr(), body:text
   });
   const ok = save();
   alert(ok ? 'اتحفظ في التقارير.' : 'مش قادر أحفظ على المتصفح ده — شوف التحذير فوق.');
@@ -516,13 +522,17 @@ function renderReports(){
 /* تقرير الشهر: بيتجمع من محادثات الشخص وتقاريره المحفوظة على الجهاز ده */
 function buildMonthly(personId, month=monthKey()){
   const p = person(personId);
-  const start = new Date(month + '-01T00:00:00').getTime();
-  const msgs = (p.chat||[]).filter(m=>(m.t||0) >= start);
+  const parts = month.split('-').map(Number);
+  const start = new Date(parts[0], parts[1]-1, 1).getTime();
+  const end = new Date(parts[0], parts[1], 1).getTime();
+  const inMonth = m => { const t = Number(m && m.t) || 0; return t >= start && t < end; };
+  let msgs = (p.chat||[]).filter(inMonth);
+  const older = (p.chat||[]).length - msgs.length;
   const reps = state.reports.filter(r=>r.personId===personId && String(r.date||'').startsWith(month));
   const lines = [];
   lines.push('تقرير شهر ' + monthLabel(month));
   lines.push('الاسم: ' + p.name + ' — ' + (p.role||''));
-  lines.push('عدد الرسايل في المحادثة: ' + msgs.length);
+  lines.push('عدد الرسايل في المحادثة: ' + msgs.length + (older>0 ? ' (+' + older + ' رسالة محفوظة من شهور فاتت مش داخلة في الشهر ده)' : ''));
   lines.push('عدد التقارير المحفوظة: ' + reps.length);
   lines.push('عدد المواد على المكتب: ' + (p.materials||[]).length);
   lines.push('');
@@ -584,7 +594,7 @@ $('#newReportBtn').onclick = ()=>{
   `);
   $('#rsave').onclick = ()=>{
     const pid = $('#rp').value;
-    state.reports.unshift({ id:'r'+Date.now(), title:$('#rt').value||'تقرير', person:person(pid).name, personId:pid, status:$('#rs').value, date:new Date().toISOString().slice(0,10), body:$('#rb').value });
+    state.reports.unshift({ id:'r'+Date.now(), title:$('#rt').value||'تقرير', person:person(pid).name, personId:pid, status:$('#rs').value, date:localDateStr(), body:$('#rb').value });
     save(); closeModal(); renderReports(); renderStats(); if(isAdmin()) renderAdmin();
   };
 };
@@ -812,9 +822,15 @@ $('#helpBtn').onclick = () => openModal(`
     <li>المدير بيفتح «المدير» ويشوف تقارير الشهر كلها في مكان واحد.</li>
   </ol>
   <p class="muted">البيانات (الأسماء، المواد، المحادثات، المفتاح) متخزنة على جهازك بس — مفيش سيرفر ومفيش حساب. اللي بيتبعت لمزود الموديل هو نص طلبك والملف اللي بترفعه.</p>
+  <h3 style="margin:12px 0 4px;font-size:14px">الشرح بالصوت</h3>
+  <div class="chips" id="guideList">${Object.keys(GUIDE_SEGS).map(k=>`<button data-k="${k}">${CLIP_TITLE[k]}</button>`).join('')}</div>
   <div class="row"><button class="primary" onclick="closeModal()">تمام</button></div>
 `);
 $('#settingsBtn').onclick = ()=> show('setup');
+document.addEventListener('click', e=>{
+  const t = e.target.closest && e.target.closest('#guideList button');
+  if(t) playGuide(t.dataset.k);
+});
 
 /* ---------------- 3D office ---------------- */
 let renderer, scene, camera, raycaster, pointer, desks=[], contentRadius=12;
@@ -993,6 +1009,51 @@ function refreshDeskLabels(){
   });
   if(renderer && scene && camera) renderer.render(scene, camera);
 }
+/* ================= voice guide ================= */
+const GUIDE_FILE = new URL('6-guide.mp3', import.meta.url).href;
+const GUIDE_SEGS = {
+  s1:[0,7.73], s2:[7.73,17.98], s3:[17.98,26.43], s4:[26.43,33.52], s5:[33.52,42.21],
+  s6:[42.21,49.06], s7:[49.06,56.91], s8:[56.91,65.80], s9:[65.80,73.73]
+};
+const VIEW_CLIP = { login:'s3', office:'s4', chat:'s5', reports:'s6', admin:'s7' };
+const CLIP_TITLE = { s1:'مقدمة', s2:'المشكلة', s3:'اللينك الواحد والدخول', s4:'المكتب', s5:'المحادثة والملفات', s6:'حفظ التقرير', s7:'لوحة المدير', s8:'البيانات ومفيش سيرفر', s9:'الطلب' };
+let guideAudio = null, guideTimer = null, guideKey = null, currentView = 'office';
+
+function guideButton(){
+  let b = document.getElementById('guideBtn');
+  if(b) return b;
+  b = el('button','guidebtn','🔊 اسمع الشرح');
+  b.id = 'guideBtn';
+  b.onclick = ()=>{ if(guideKey) stopGuide(); else playGuide(VIEW_CLIP[currentView] || 's4'); };
+  document.body.append(b);
+  return b;
+}
+function stopGuide(){
+  if(guideAudio){ try{ guideAudio.pause(); guideAudio.currentTime = 0; }catch(e){} }
+  if(guideTimer){ clearInterval(guideTimer); guideTimer = null; }
+  guideKey = null;
+  const b = guideButton(); b.textContent = '🔊 اسمع الشرح'; b.classList.remove('on');
+}
+function playGuide(key){
+  const seg = GUIDE_SEGS[key]; if(!seg) return;
+  if(guideTimer){ clearInterval(guideTimer); guideTimer = null; }
+  if(!guideAudio) guideAudio = new Audio(GUIDE_FILE);
+  guideAudio.pause();
+  guideAudio.currentTime = seg[0];
+  guideKey = key;
+  const b = guideButton(); b.textContent = '⏹ إيقاف الشرح'; b.classList.add('on');
+  const p = guideAudio.play();
+  if(p && p.catch) p.catch(()=>{ stopGuide(); });
+  guideTimer = setInterval(()=>{
+    if(!guideAudio) return;
+    if(guideAudio.currentTime >= seg[1] || guideAudio.paused){ stopGuide(); }
+  }, 250);
+}
+function updateGuideButton(){
+  const b = guideButton();
+  if(guideKey && VIEW_CLIP[currentView] !== guideKey) stopGuide();
+}
+
 /* ================= boot ================= */
 function boot(){
   applyHeader();
