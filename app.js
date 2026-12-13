@@ -842,15 +842,19 @@ function initScene(){
   scene.background = null;
 
   const roomW = 16, roomD = 11;
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW, .4, roomD), new THREE.MeshLambertMaterial({ color:'#e6e8ea' }));
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW, .4, roomD), new THREE.MeshLambertMaterial({ color:'#1f2937' }));
   floor.position.y = -.2; scene.add(floor);
 
-  const wallMat = new THREE.MeshLambertMaterial({ color:'#d7dade' });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(roomW*.62, roomD*.66), new THREE.MeshLambertMaterial({ color:'#1e3a8a' }));
+  rug.rotation.x = -Math.PI/2; rug.position.set(0, .02, .6); scene.add(rug);
+
+  const wallMat = new THREE.MeshLambertMaterial({ color:'#111827' });
   const wallA = new THREE.Mesh(new THREE.BoxGeometry(roomW, 3.2, .3), wallMat); wallA.position.set(0, 1.6, -roomD/2); scene.add(wallA);
   const wallB = new THREE.Mesh(new THREE.BoxGeometry(.3, 3.2, roomD), wallMat); wallB.position.set(-roomW/2, 1.6, 0); scene.add(wallB);
 
-  const light = new THREE.HemisphereLight(0xffffff, 0xd9d9d9, 1.1); scene.add(light);
-  const dir = new THREE.DirectionalLight(0xffffff, .55); dir.position.set(8, 14, 6); scene.add(dir);
+  const light = new THREE.HemisphereLight(0xffffff, 0x1f2937, 0.95); scene.add(light);
+  const dir = new THREE.DirectionalLight(0xffffff, .7); dir.position.set(8, 14, 6); scene.add(dir);
+  scene.add(new THREE.AmbientLight(0xffffff, .35));
 
   desks = [];
   const cols = 5, gapX = 2.5, gapZ = 3.3;
