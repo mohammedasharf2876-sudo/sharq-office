@@ -145,7 +145,13 @@ const monthLabel = k => {
   const names = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
   return names[Number(m)-1] + ' ' + y;
 };
-const initials = n => String(n||'').trim().slice(0,2);
+const initials = n => {
+  const s = String(n||'').trim();
+  const parts = s.split(/\s+/);
+  const last = parts[parts.length-1] || '';
+  if(parts.length > 1 && /[0-9\u0660-\u0669]/.test(last)) return last.slice(0,2);
+  return s.slice(0,2);
+};
 function downloadText(filename, text){
   const blob = new Blob([text], { type:'text/plain;charset=utf-8' });
   const a = document.createElement('a');
