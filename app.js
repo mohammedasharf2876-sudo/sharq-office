@@ -13,6 +13,7 @@ const ROSTER = [
 const ADMIN_ID = 'mohamed-ashraf';
 const DEFAULT_OFFICE = 'شركة الشرق';
 const KEY = 'sharq-office-v2';
+const DEFAULT_ADMIN_PHONE = '201111641052';
 
 /* ================= storage ================= */
 function defaultState(){
@@ -64,11 +65,16 @@ function readStored(){
 const state = mergeState(readStored());
 
 /* الهوية من اللينك: ?u=hazem */
+const ADMIN_PATH = /\/admin\/?$/.test(location.pathname);
 function slugFromUrl(){
+  if(typeof window !== 'undefined' && window.SHARQ_USER) return String(window.SHARQ_USER).toLowerCase();
   try{
     const u = new URLSearchParams(location.search).get('u');
-    return u ? u.trim().toLowerCase() : null;
-  }catch(e){ return null; }
+    if(u) return u.trim().toLowerCase();
+  }catch(e){}
+  const seg = location.pathname.replace(/\/+$/,'').split('/').pop();
+  if(seg && seg !== 'sharq-office' && !/\.html?$/.test(seg) && seg !== 'admin') return seg.toLowerCase();
+  return null;
 }
 const urlMe = slugFromUrl();
 if(urlMe && state.people.some(p=>p.id===urlMe)) state.me = urlMe;
@@ -136,6 +142,14 @@ const monthLabel = k => {
   return names[Number(m)-1] + ' ' + y;
 };
 const initials = n => String(n||'').trim().slice(0,2);
+function downloadText(filename, text){
+  const blob = new Blob([text], { type:'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
 
 /* ================= views ================= */
 const views = ['office','chat','reports','admin','setup'];
@@ -505,7 +519,9 @@ $('#monthlyBtn').onclick = ()=>{
   openModal(`<h2>تقرير ${monthLabel(month)}</h2>
     <p class="muted">ده تقريرك انت، بيتجمع من المحادثات والتقارير اللي على الجهاز ده. راجعه وعدّل اللي تحبه، وبعدين احفظه أو ابعت نسخة للمدير.</p>
     <textarea id="mbBody" class="docedit">${body.replace(/</g,'&lt;')}</textarea>
-    <div class="row"><button class="primary" id="mbSave">حفظ التقرير</button><button class="ghost" id="mbCopy">انسخ للمدير</button><button class="ghost" onclick="closeModal()">إلغاء</button></div>`);
+    <div class="row"><button class="primary" id="mbSave">حفظ التقرير</button></div>
+    <div class="row"><button class="ghost" id="mbWa">إرسال على واتساب</button><button class="ghost" id="mbDl">تنزيل ملف</button><button class="ghost" id="mbCopy">نسخ</button><button class="ghost" onclick="closeModal()">إلغاء</button></div>
+    <p class="muted">التقرير بيوصل للمدير لما تبعتله انت بنفسك — مفيش إرسال أوتوماتيك.</p>`);
   $('#mbSave').onclick = ()=>{
     const text = $('#mbBody').value.trim();
     state.monthly = state.monthly.filter(m=>!(m.personId===id && m.month===month));
@@ -513,6 +529,16 @@ $('#monthlyBtn').onclick = ()=>{
     const ok = save();
     closeModal(); renderReports(); renderStats(); if(isAdmin()) renderAdmin();
     alert(ok ? 'اتحفظ تقرير الشهر.' : 'مش قادر أحفظ على المتصفح ده — شوف التحذير فوق.');
+  };
+  $('#mbWa').onclick = ()=>{
+    const text = $('#mbBody').value;
+    const phone = String(state.adminPhone || DEFAULT_ADMIN_PHONE).replace(/\D/g,'');
+    const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+    window.open(url, '_blank');
+  };
+  $('#mbDl').onclick = ()=>{
+    const text = $('#mbBody').value;
+    downloadText('تقرير-' + (person(id).name||'') + '-' + month + '.txt', text);
   };
   $('#mbCopy').onclick = async ()=>{
     const text = $('#mbBody').value;
@@ -547,6 +573,13 @@ function adminMonths(){
 }
 function renderAdmin(){
   if(!isAdmin()){ return; }
+  const head = document.querySelector('#view-admin .sectionhead');
+  if(head && !document.getElementById('addReportBtn')){
+    const b = el('button','primary','إضافة تقرير');
+    b.id = 'addReportBtn';
+    b.onclick = openAddReport;
+    head.append(b);
+  }
   const month = state.adminMonth || monthKey();
   const chips = $('#adminMonth'); chips.innerHTML='';
   adminMonths().forEach(k=>{
@@ -570,9 +603,10 @@ function renderAdmin(){
     }
     team.append(c);
   });
-  $('#adminNote').innerHTML = `<strong>الأرقام دي من الجهاز ده بس.</strong>
-    عشان تقارير الفريق كلها تنزل عندك لوحدها من موبايلاتهم، لازم باك-إند (حساب Firebase مجاني) أو كل واحد يبعتلك تقريره.
-    لحد ما نحدد، اللي بيشتغل دلوقتي: كل واحد يعمل «تقرير الشهر» ويدوس «انسخ للمدير» ويبعتهولك على واتساب.`;
+  const got = state.people.filter(p=>state.monthly.some(m=>m.personId===p.id && m.month===month)).length;
+  $('#adminNote').innerHTML = `<strong>مستلم ${got} من ${state.people.length} تقارير في ${monthLabel(month)}.</strong>
+    التقارير بتوصل هنا لما كل واحد يبعتها بنفسه من موبايله (واتساب أو ملف)، وبعدها انت بتضيفها بـ«إضافة تقرير».
+    مفيش مزامنة أوتوماتيك بين الأجهزة.`;
   const box = $('#adminReports'); box.innerHTML='';
   const reps = state.monthly.filter(m=>m.month===month);
   if(!reps.length){ box.append(el('div','empty','مفيش تقارير مستلمة الشهر ده لسه.')); }
@@ -586,6 +620,32 @@ function renderAdmin(){
     c.append(b);
     box.append(c);
   });
+}
+
+function openAddReport(){
+  const opts = state.people.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+  openModal(`<h2>إضافة تقرير وصل من الفريق</h2>
+    <p class="muted">الصق نص التقرير اللي وصلك على واتساب، أو ارفع الملف اللي بعتهولك.</p>
+    <div class="row"><select id="arP">${opts}</select><input id="arM" type="month" value="${monthKey()}" /></div>
+    <div class="row"><textarea id="arBody" class="docedit" placeholder="الصق نص التقرير هنا…"></textarea></div>
+    <div class="row"><input id="arFile" type="file" accept=".txt,.md,.csv,.pdf,.docx" /><button class="ghost" id="arRead">اقرا الملف</button><span id="arStatus" class="muted"></span></div>
+    <div class="row"><button class="primary" id="arSave">أضف للتقرير</button><button class="ghost" onclick="closeModal()">إلغاء</button></div>`);
+  $('#arRead').onclick = async ()=>{
+    const f = $('#arFile').files[0];
+    if(!f){ alert('اختار ملف الأول.'); return; }
+    $('#arStatus').textContent = 'بيقرا…';
+    try{ $('#arBody').value = await readAnyFile(f); $('#arStatus').textContent = 'اتقري ✓'; }
+    catch(e){ $('#arStatus').textContent = ''; alert(e.message); }
+  };
+  $('#arSave').onclick = ()=>{
+    const pid = $('#arP').value;
+    const month = $('#arM').value || monthKey();
+    const body = $('#arBody').value.trim();
+    if(!body){ alert('النص فاضي — الصق التقرير الأول.'); return; }
+    state.monthly = state.monthly.filter(m=>!(m.personId===pid && m.month===month));
+    state.monthly.unshift({ id:'m'+Date.now(), personId:pid, person:person(pid).name, month, body, at:Date.now(), received:true });
+    save(); closeModal(); renderAdmin(); renderStats();
+  };
 }
 
 /* ================= setup ================= */
@@ -636,7 +696,13 @@ function renderMeBox(){
   const btn = el('button','ghost','بدّل');
   btn.onclick = openPicker;
   row.append(sel, btn);
-  c.append(row, el('p','muted', m ? 'اللينك بتاعك: ' + location.origin + location.pathname + '?u=' + m.id : 'اختار اسمك عشان يبقى عندك مكتبك ومحادثتك.'));
+  c.append(row, el('p','muted', m ? 'اللينك بتاعك: ' + (location.origin + location.pathname).replace(/[^/]*$/,'') + m.id + '/' : 'اختار اسمك عشان يبقى عندك مكتبك ومحادثتك.'));
+  const row2 = el('div','row');
+  const ph = el('input'); ph.value = state.adminPhone || DEFAULT_ADMIN_PHONE; ph.placeholder = 'رقم واتساب المدير';
+  const phb = el('button','ghost','حفظ الرقم');
+  phb.onclick = ()=>{ state.adminPhone = ph.value.replace(/[^0-9]/g,'') || DEFAULT_ADMIN_PHONE; const ok=save(); phb.textContent = ok?'اتحفظ ✓':'مش اتحفظ ✕'; setTimeout(()=>{phb.textContent='حفظ الرقم';},1500); };
+  row2.append(ph, phb);
+  c.append(row2, el('p','muted','ده الرقم اللي بيتبعت عليه تقرير الشهر من زر «إرسال على واتساب».'));
   box.append(c);
 }
 function renderSetup(){
@@ -946,8 +1012,10 @@ function boot(){
     $('#sceneWrap').classList.add('hidden');
   }
   if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>refreshDeskLabels()).catch(()=>{});
+  if(ADMIN_PATH){ state.me = ADMIN_ID; state.active = ADMIN_ID; save(); }
   if(!state.me){ openPicker(); }
   if(state.me && !state.active) state.active = state.me;
   if(urlMe && state.me === urlMe){ save(); }
+  if(ADMIN_PATH && isAdmin()) show('admin');
 }
 boot();
