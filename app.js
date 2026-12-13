@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+let THREE = null;  /* بيتحمّل مع أول رسم للمكتب — لو مش موجود التطبيق بيفضل شغال بالكروت */
 
 /* ================= roster ================= */
 const ROSTER = [
@@ -83,7 +83,11 @@ function slugFromUrl(){
   return null;
 }
 const urlMe = slugFromUrl();
-if(urlMe && state.people.some(p=>p.id===urlMe)) state.me = urlMe;
+if(urlMe && state.people.some(p=>p.id===urlMe)){
+  /* لينك المدير مش بيدخّل حد لوحده — بيسأله كلمة السر زي أي حد */
+  if(urlMe === ADMIN_ID){ state.me = null; }
+  else state.me = urlMe;
+}
 const person = id => state.people.find(p=>p.id===id) || state.people[0];
 const me = () => state.people.find(p=>p.id===state.me) || null;
 const isAdmin = () => !!(me() && me().admin);
@@ -396,7 +400,10 @@ $('#fileInput').onchange = async e => {
   }
 };
 function mbLabel(bytes){
-  return bytes >= 1024*1024 ? (Math.round(bytes/1024/1024*10)/10)+' م.ب' : Math.round(bytes/1024)+' ك.ب';
+  const n = Number(bytes) || 0;
+  if(n >= 1024*1024) return (Math.round(n/1024/1024*10)/10)+' م.ب';
+  if(n >= 1024) return Math.round(n/1024)+' ك.ب';
+  return Math.max(1, n) + ' بايت';
 }
 $('#sendBtn').onclick = send;
 $('#chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); send(); } });
@@ -1059,11 +1066,22 @@ function updateGuideButton(){
 }
 
 /* ================= boot ================= */
-function boot(){
+/* three من نسخة جوه المستودع، ولو مش موجودة من الـCDN، ولو الاتنين فشلوا التطبيق بيكمل بالكروت */
+async function loadThree(){
+  const sources = ['./three.module.min.js', 'three',
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
+    'https://unpkg.com/three@0.160.0/build/three.module.min.js'];
+  for(const src of sources){
+    try{ return await import(src); }catch(e){}
+  }
+  throw new Error('three unavailable');
+}
+async function boot(){
   applyHeader();
   renderStats();
   renderOfficeList();
   try{
+    THREE = await loadThree();
     initScene();
     animate();
     show('office');
@@ -1078,4 +1096,4 @@ function boot(){
   if(urlMe && state.me === urlMe){ save(); }
   if(ADMIN_PATH && isAdmin()) show('admin');
 }
-boot();
+boot().catch(e=>console.warn('boot failed', e));
