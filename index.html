@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>إدارة الـFM</title>
+<meta name="theme-color" content="#0f766e" />
+<title>شركة الشرق</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./styles.css?v=9" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./styles.css?v=10" />
 <script type="importmap">
 { "imports": { "three": "https://esm.sh/three@0.160.0" } }
 </script>
@@ -16,7 +17,10 @@
 <header class="topbar">
   <div class="brand">
     <img id="logo" src="https://mohammedasharf2876-sudo.github.io/oregano-card/1-logo150.jpg" alt="شعار الشرق" />
-    <h1 id="officeName">إدارة الـFM</h1>
+    <div class="brandtext">
+      <h1 id="officeName">شركة الشرق</h1>
+      <span id="meChip" class="mechip">—</span>
+    </div>
     <span id="demoBadge" class="badge">نسخة تجريبية</span>
   </div>
   <div class="actions">
@@ -28,8 +32,12 @@
 
 <main>
   <section id="view-office" class="view">
-    <div id="sceneWrap"><canvas id="scene"></canvas></div>
-    <button id="listToggle" class="ghost">☰ عرض كقائمة</button>
+    <div id="officeStats" class="statsbar"></div>
+    <div id="sceneWrap">
+      <canvas id="scene"></canvas>
+      <button id="listToggle" class="pillbtn">☰ قائمة</button>
+      <div id="officeHint" class="hint">دوس على أي مكتب تفتح محادثة صاحبه</div>
+    </div>
     <div id="officeList" class="cards hidden"></div>
   </section>
 
@@ -40,7 +48,7 @@
       <div id="messages" class="messages"></div>
       <div id="attached" class="attached hidden"></div>
       <div id="dataNote" class="datanote">
-        <strong>تحذير البيانات:</strong> نص أي ملف بترفعه بيتقرا على جهازك، وبعد كده <b>النص المستخرج بيتبعت لمزود الموديل (Google)</b> مع رسالتك عشان يرد.
+        <strong>تحذير البيانات:</strong> نص أي ملف بترفعه بيتقرا على جهازك، وبعد كده <b>النص المستخرج بيتبعت لمزود الموديل</b> مع رسالتك عشان يرد.
         ممنوع ترفع ملفات الشركة أو الموظفين أو العملاء أو أي بيانات شخصية أو سرية.
       </div>
       <div class="composer">
@@ -53,18 +61,27 @@
   </section>
 
   <section id="view-reports" class="view hidden">
-    <div class="sectionhead"><h2>تقارير المكتب</h2><button id="newReportBtn" class="primary">تقرير جديد</button></div>
+    <div class="sectionhead"><h2>تقاريري</h2><button id="monthlyBtn" class="primary">تقرير الشهر</button></div>
     <div id="reportFilters" class="chips"></div>
     <div id="reportList" class="cards"></div>
+  </section>
+
+  <section id="view-admin" class="view hidden">
+    <div class="sectionhead"><h2>لوحة المدير</h2><button id="newReportBtn" class="ghost">تقرير سريع</button></div>
+    <div id="adminMonth" class="chips"></div>
+    <div id="adminTeam" class="teamgrid"></div>
+    <div id="adminNote" class="adminnote"></div>
+    <div id="adminReports" class="cards"></div>
   </section>
 
   <section id="view-setup" class="view hidden">
     <div class="sectionhead"><h2>الإعداد</h2></div>
     <div id="officeBox"></div>
+    <div id="meBox"></div>
     <div class="keybox">
-      <h3>مفتاح Gemini (على جهازك بس)</h3>
-      <p class="muted">هات مفتاح مجاني من aistudio.google.com وحطه هنا. المفتاح بيتخزن في المتصفح على جهازك، مش في الكود ومش بيتبعت لحد.</p>
-      <div class="row"><input id="keyInput" type="password" placeholder="AIza…" autocomplete="off" /><button id="saveKeyBtn" class="primary">حفظ</button><button id="clearKeyBtn" class="ghost">مسح</button></div>
+      <h3>مفتاح التشغيل</h3>
+      <p class="muted">المفتاح بيتخزن على جهازك بس، مش في الكود ومش بيتبعت لحد.</p>
+      <div class="row"><input id="keyInput" type="password" placeholder="الصق المفتاح" autocomplete="off" /><button id="saveKeyBtn" class="primary">حفظ</button><button id="clearKeyBtn" class="ghost">مسح</button></div>
       <div class="row"><button id="testKeyBtn" class="ghost">جرب الاتصال</button><span id="keyStatus" class="muted"></span></div>
     </div>
     <div id="setupList" class="cards"></div>
@@ -74,11 +91,12 @@
 <nav class="tabbar">
   <button data-view="office" class="active">المكتب</button>
   <button data-view="chat">المحادثات</button>
-  <button data-view="reports">التقارير</button>
+  <button data-view="reports">تقاريري</button>
+  <button data-view="admin" id="adminTab" class="hidden">المدير</button>
   <button data-view="setup">الإعداد</button>
 </nav>
 
 <div id="modal" class="modal hidden"><div class="modalbody" id="modalBody"></div></div>
-<script type="module" src="./app.js?v=9"></script>
+<script type="module" src="./app.js?v=10"></script>
 </body>
 </html>
